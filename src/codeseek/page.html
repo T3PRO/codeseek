@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>codeseek</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1b2030;--soft:#646c82;--line:#dde1ec;--go:#2f4fc4;--code:#f3f5fb}
+@media(prefers-color-scheme:dark){:root{--bg:#12141b;--card:#1a1d27;--ink:#e6e9f2;--soft:#98a0b6;--line:#2d3242;--go:#8ea6ff;--code:#151822}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:28px 20px 60px}
+header{display:flex;align-items:baseline;gap:12px;margin-bottom:14px}h1{font-size:20px;margin:0}
+small,.soft{color:var(--soft)}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input,select,button{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+input{flex:1;min-width:220px}form button{background:var(--go);border-color:var(--go);color:var(--bg);font-weight:600;cursor:pointer}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+article{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-top:14px;overflow:hidden}
+article header{padding:10px 14px;margin:0;flex-wrap:wrap}article h2{font:600 14px ui-monospace,monospace;margin:0}
+article header button{margin-left:auto;padding:3px 10px;font-size:13px;cursor:pointer}
+article p{margin:0;padding:0 14px 10px;white-space:pre-line}
+pre{margin:0;padding:10px 14px;background:var(--code);border-top:1px solid var(--line);overflow:auto;max-height:290px;font:13px/1.55 ui-monospace,monospace}
+</style>
+</head>
+<body><main>
+<header><h1>codeseek</h1><small id="about"></small></header>
+<form id="form"><input id="q" aria-label="Search" placeholder="What does the code do? For example: retry a failed request" autofocus>
+<select id="language" aria-label="Language"><option value="">All languages</option><option>python</option><option>typescript</option><option>javascript</option><option>go</option><option>java</option></select>
+<button>Search</button></form>
+<section id="results" aria-live="polite"></section>
+</main>
+<script>
+const $ = id => document.getElementById(id)
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+const get = async (path, query = {}) => (await fetch(path + '?' + new URLSearchParams(query))).json()
+function show(hits, title) {
+  $('results').replaceChildren(...(title ? [el('p', { className: 'soft', textContent: title })] : []), ...hits.map(hit => {
+    const callers = el('button', { textContent: 'Who calls this?' })
+    callers.onclick = async () => { const found = await get('/callers', { name: hit.path }); show(found, `${found.length} functions call something named ${hit.path.split('.').pop()}`) }
+    const head = el('header', {}, el('h2', { textContent: hit.path }), el('small', { textContent: `${hit.file}:${hit.start}` }))
+    if (hit.kind === 'function') head.append(callers)
+    const code = el('pre', { tabIndex: 0, textContent: hit.code })
+    return el('article', {}, head, ...(hit.doc ? [el('p', { className: 'soft', textContent: hit.doc.split('\n\n')[0] })] : []), code)
+  }))
+  if (!hits.length) $('results').append(el('p', { className: 'soft', textContent: 'Nothing found.' }))
+}
+async function search() {
+  const q = $('q').value.trim(); if (!q) return
+  history.replaceState(null, '', '?' + new URLSearchParams({ q }))
+  show(await get('/search', { q, language: $('language').value }))
+}
+$('form').onsubmit = event => { event.preventDefault(); search() }
+get('/about').then(a => $('about').textContent = `${a.title}: ${a.files} files, ${a.symbols} symbols`)
+$('q').value = new URLSearchParams(location.search).get('q') || ''; search()
+</script>
+</body></html>
